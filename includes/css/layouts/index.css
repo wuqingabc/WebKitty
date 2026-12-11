@@ -843,7 +843,7 @@ button {
 }
 
 #console center {
-    font-size: 12px !important;
+    font-size: 13px !important;
 }
 
 svg,
@@ -1110,4 +1110,22 @@ html[dir="rtl"] #autoJbTimer {
 #ps-logo-container:hover {
     box-shadow: var(--jb-shadow-accent);
     border-color: var(--jb-accent);
+}
+
+/* 日志框:对齐 jb-host「#console/#out」统一样式(深凹陷背景 + 细边框 + 圆角 14 + 等宽 13px) */
+#DebugConsole {
+    background: rgba(12, 16, 35, .86);
+    border: 1px solid rgba(210, 220, 255, .12);
+    border-radius: 14px;
+    color: #c7cbea;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 13px;
+    line-height: 1.55;
+}
+
+#console {
+    color: #c7cbea;
+    font: 13px/1.55 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    white-space: pre-wrap;
+    margin: 0;
 }

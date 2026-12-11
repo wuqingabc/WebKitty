@@ -16,27 +16,44 @@
     margin-bottom: 5px;
 }
 
-.cache-subtitle {
-    font-size: 1rem;
-    color: #a4abcd;
-    min-height: 1.5em;
-}
-
-.progress-bar-wrap {
-    width: 280px;
-    height: 8px;
-    background: rgba(210, 220, 255, 0.12);
-    border-radius: 9999px;
+/* 进度条:对齐 jb-host「进展框放入进展」(粗框 + 边框 + 文字在框内 + 蓝色渐变填充) */
+.progress-container {
+    position: relative;
+    width: 100%;
+    max-width: 480px;
+    height: 3rem;
+    margin: 22px 0 0;
+    background: #1b2436;
+    border: 1px solid #2c3e5a;
+    border-radius: 12px;
     overflow: hidden;
-    margin-top: 10px;
 }
 
-.progress-bar-fill {
+.progress-bar {
+    position: absolute;
+    top: 0;
+    left: 0;
     height: 100%;
     width: 0%;
-    background: linear-gradient(90deg, #f7c95c, #f3b942);
-    border-radius: 9999px;
-    transition: width 0.3s ease;
+    background: linear-gradient(90deg, #2563eb 0%, #38bdf8 100%);
+    transition: width 0.5s ease-in-out;
+}
+
+.progress-label {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #fff;
+    font-size: 14px;
+    font-weight: 600;
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6);
+    z-index: 1;
+    pointer-events: none;
 }
 
 #cacheFrame {
