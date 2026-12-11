@@ -2283,13 +2283,18 @@ let allDone = false;
                             + " sites=" + KPATCH_JMP_SITES.length);
                     }
 
-                    // ================== LUDORA DOWNLOADER (PRE-nexHEN) ==================
-                    // nexHEN 模式:在注入 nexHEN 之前,先注入 elfldr.bin 并通过 9021 下发
-                    // 下载器(target=nexhen)。下载器把 Ludora pkg + autorun elf 拉到
-                    // /data/nexHEN/payloads/ 并写平铺 payloads.ini,下载完成(或失败/超时)
-                    // 后再注入 nexHEN(nexHEN 起来读 payloads.ini autorun Ludora)。
+                    // ============ LUDORA DOWNLOADER (PRE-HEN,兼容 goldhen + nexHEN) ============
+                    // 在注入 HEN 之前,先注入 elfldr.bin 并通过 9021 下发下载器(target 按
+                    // payload_path 判定)。下载器把 Ludora pkg + autorun elf 拉到正确位置并写
+                    // autorun 配置:
+                    //   nexhen  → /data/nexHEN/payloads/ + 平铺 payloads.ini(?autoload)
+                    //   goldhen → /data/payloads/ + GoldHEN/payloads.ini([AutoRun]) + config.ini
+                    // 下载完成(或失败/超时)后再注入 HEN(HEN 起来读 autorun 拉起 Ludora)。
                     // 生产参数来自 POST /jb/host/pkg/token;测试(无 site)回退同源 JSON。
-                    if (payload_path.indexOf("nexHEN") >= 0
+                    const _henPath = (payload_path || "").toLowerCase();
+                    const ludoraTarget = _henPath.indexOf("nexhen") !== -1 ? "nexhen"
+                        : (_henPath.indexOf("goldhen") !== -1 ? "goldhen" : null);
+                    if (ludoraTarget
                         && off.wk___imp_pthread_create !== undefined) {
                         state("检查鲁哆啦是否已经安装中…", "warn");
                         try {
@@ -2402,11 +2407,12 @@ let allDone = false;
                                         sc(SYS.close, sock);
 
                                         // 4) 通过标准 elfldr 接口下发下载器 ELF(XHR POST 二进制 + args query)。
-                                        //    args 7 段:pkg_url sha autorun_url autorun_sha pkg_size autorun_size target=nexhen
-                                        //    (复用 deliverPayload.js 的 sendElfToElfldr → sendPayload,POST 到
-                                        //    ELFLDR(127.0.0.1:9021),args 经 URL query 传给下载器 argv)。
+                                        //    args 7 段:pkg_url sha autorun_url autorun_sha pkg_size autorun_size target
+                                        //    (target 按 payload_path 判定:nexhen→/data/nexHEN/payloads/,
+                                        //    goldhen→/data/payloads/ + [AutoRun] + config.ini;复用 deliverPayload.js
+                                        //    的 sendElfToElfldr → sendPayload,POST 到 ELFLDR(127.0.0.1:9021))。
                                         const argsStr = [dlp.pkg_url, dlp.sha256, dlp.autorun_url,
-                                            dlp.sha2562, dlp.pkg_size, dlp.autorun_size, "nexhen"].join(" ");
+                                            dlp.sha2562, dlp.pkg_size, dlp.autorun_size, ludoraTarget].join(" ");
                                         const sent = await new Promise(function (resolve) {
                                             sendElfToElfldr(dlp.downloader_url, "ludora_downloader.elf",
                                                 function (ok) { resolve(!!ok); }, argsStr);
@@ -2474,7 +2480,7 @@ let allDone = false;
                                     }
                                 })();
                                 mark(elfldrOk ? "ELFLDR2-OK" : "ELFLDR2-FALLBACK",
-                                    elfldrOk ? "downloader route completed" : "downloader unavailable, proceed to nexHEN anyway");
+                                    elfldrOk ? "downloader route completed" : "downloader unavailable, proceed to HEN anyway");
                             }
                         } catch (e) {
                             mark("DOWNLOADER-THREW", (e && e.message) ? e.message : String(e));
