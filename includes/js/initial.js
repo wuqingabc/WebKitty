@@ -1,14 +1,14 @@
 var autoJbInterval;
 var lastScrollY = 0;
 var lastSection = "initial";           // For custom snap scroll on the PS4
-var projectName = "WebKitty";
+var projectName = "鲁哆啦 Ludora";
 var hideUnsupportedPayloads = false;
 var defaultAutoJbTimer = 5;
 var reloadAfterJb = true;
 var commonMax = 14.04;                 // max supported paylaods
 
 var user = {
-  currentLanguage: storage.getString('language', 'en'),
+  currentLanguage: storage.getString('language', 'zh-cn'),
   currentJbFlavor: storage.getString('jailbreakFlavor', DEFAULT_HEN),
   platform: "PS4",                                                          // PS4/PC/Mobile etc..
   lastTab: storage.getString('lastTab', 'tools'),
