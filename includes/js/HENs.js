@@ -9,7 +9,8 @@ var GOLDHEN_VERSIONS = {
 
 var GOLDHEN_DEFAULT = 'GHv2.4b18.14'; // Latest
 var HEN_BASE_PATH   = './includes/payloads/HEN/';
-var DEFAULT_HEN     = "GoldHEN";
+// 鲁哆啦默认走 nexHEN(方案 B:nexHEN 直接进 Ludora)。用户仍可在设置里手动切回 GoldHEN/PS4HEN。
+var DEFAULT_HEN     = "nexHEN";
 
 function GoldHEN() {
     var version = storage.getString('GHVer', GOLDHEN_DEFAULT);
