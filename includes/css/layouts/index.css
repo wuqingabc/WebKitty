@@ -1021,3 +1021,93 @@ html[dir="rtl"] #autoJbTimer {
     white-space: nowrap;
     flex: 0 0 auto;
 }
+
+/* ===== jb-host 视觉组件(对齐 ludora-jb-host,配色变量可被 colors/*.css 覆盖) ===== */
+:root {
+    --jb-surface: #141936;
+    --jb-border: rgba(210, 220, 255, .09);
+    --jb-foreground: #edf0fc;
+    --jb-muted: #a4abcd;
+    --jb-accent: #f3b942;
+    --jb-accent-light: #ffd469;
+    --jb-accent-ink: #221604;
+    --jb-shadow-md: 0 0 15px rgb(0 0 0 / .06), 0 2px 30px rgb(0 0 0 / .22), inset 0 0 1px rgb(255 255 255 / .15);
+    --jb-shadow-accent: 0 6px 22px rgb(243 185 66 / .22), inset 0 1px 0 rgb(255 255 255 / .35);
+}
+
+/* 卡片面板:surface + 细边框 + 内高光阴影 */
+.panel {
+    background: var(--jb-surface);
+    border: 1px solid var(--jb-border);
+    border-radius: 14px;
+    box-shadow: var(--jb-shadow-md);
+}
+
+/* 金色分区小标题 */
+.eyebrow {
+    margin: 0;
+    color: var(--jb-accent);
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: .03em;
+    text-transform: uppercase;
+}
+
+/* muted 说明文字 */
+.lede {
+    color: var(--jb-muted);
+    font-size: 15px;
+    line-height: 1.75;
+}
+
+/* HEN 三选一:choice-btn 卡片(label 包裹 radio,JS 零改动) */
+#choosejb-initial .choice-btn,
+#henSelection .choice-btn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    border: 1px solid var(--jb-border);
+    border-radius: 12px;
+    background: var(--jb-surface);
+    cursor: pointer;
+    overflow: hidden;
+    box-shadow: var(--jb-shadow-md);
+    -webkit-user-select: none;
+    user-select: none;
+    transition: border-color .15s ease, transform .15s ease;
+}
+
+#choosejb-initial .choice-btn:hover,
+#henSelection .choice-btn:hover {
+    border-color: rgb(243 185 66 / .4);
+}
+
+#choosejb-initial .choice-btn input[type="radio"],
+#henSelection .choice-btn input[type="radio"] {
+    display: none;
+}
+
+#choosejb-initial .choice-btn span,
+#henSelection .choice-btn span {
+    display: block;
+    width: 100%;
+    padding: 12px 20px;
+    text-align: center;
+    font-weight: 700;
+    color: var(--jb-foreground);
+    transition: background .15s ease, color .15s ease;
+}
+
+#choosejb-initial .choice-btn input:checked + span,
+#henSelection .choice-btn input:checked + span {
+    background: linear-gradient(180deg, var(--jb-accent-light), var(--jb-accent));
+    color: var(--jb-accent-ink);
+    box-shadow: var(--jb-shadow-accent);
+}
+
+/* PS 按钮:圆形保留,金色光晕(对齐 jb-host shadow-accent) */
+#ps-logo-container:hover {
+    box-shadow: var(--jb-shadow-accent);
+    border-color: var(--jb-accent);
+}

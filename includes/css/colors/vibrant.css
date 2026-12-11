@@ -269,3 +269,19 @@ button {
     background-color: transparent;
     border: none;
 }
+
+/* ===== jb-host 组件变量对齐(紫色系,结构沿用 layouts,配色保留 vibrant 特色) ===== */
+:root {
+    --jb-surface: #231540;
+    --jb-border: rgba(255, 255, 255, 0.12);
+    --jb-foreground: #ffffff;
+    --jb-muted: rgba(255, 255, 255, 0.7);
+    --jb-accent: #a78bfa;
+    --jb-accent-light: #c4b5fd;
+    --jb-accent-ink: #1e1b4b;
+    --jb-shadow-accent: 0 6px 22px rgb(167 139 250 / .22), inset 0 1px 0 rgb(255 255 255 / .35);
+}
+
+#ps-logo {
+    fill: #a78bfa !important;
+}

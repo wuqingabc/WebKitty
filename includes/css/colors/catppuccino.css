@@ -245,3 +245,15 @@ input[type="checkbox"]:checked {
 ::-webkit-scrollbar-track {
     background: #1f1714 !important;
 }
+
+/* ===== jb-host 组件变量对齐(猫咖橙,结构沿用 layouts,配色保留 catppuccino 特色) ===== */
+:root {
+    --jb-surface: #3d312a;
+    --jb-border: #5a483e;
+    --jb-foreground: #f5e6d3;
+    --jb-muted: #a89284;
+    --jb-accent: #f2a65a;
+    --jb-accent-light: #f8c08a;
+    --jb-accent-ink: #2b221e;
+    --jb-shadow-accent: 0 6px 22px rgb(242 166 90 / .22), inset 0 1px 0 rgb(255 255 255 / .25);
+}

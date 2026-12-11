@@ -116,7 +116,7 @@
                 <div id="ps-logo-container"
                     class="relative group cursor-pointer flex flex-col items-center justify-center p-8 rounded-full bg-white/5 hover:bg-white/10 transition-all duration-300 transform hover:scale-102">
                     <svg id="ps-logo" class="w-32 h-32 transition-all duration-500 ease-in-out" viewBox="0 0 32 32"
-                        fill="#3B82F6" xmlns="http://www.w3.org/2000/svg">
+                        fill="#f3b942" xmlns="http://www.w3.org/2000/svg">
                         <g id="SVGRepo_iconCarrier">
                             <path
                                 d="M0.69116 21.9548C-0.506476 22.7935 -0.284724 24.2384 2.44769 25.1419C5.18011 26.0455 8.35603 26.2323 11.1505 25.729C11.0707 25.729 11.3102 25.729 11.1505 25.729V22.8774L8.43588 23.8C7.39792 24.1355 6.35997 24.2194 5.32202 23.9677C4.5236 23.7161 4.68328 23.2129 5.64139 22.7935L11.1505 20.7806V17.6774L3.48565 20.4452C2.52754 20.7806 1.56943 21.2839 0.69116 21.9548ZM19.2146 9.37419V17.5097C22.4881 19.1871 25.0431 17.5097 25.0431 13.1484C25.0431 8.70323 23.5261 6.69032 19.1348 5.09677C16.8193 4.25806 14.4241 3.50323 12.0288 3V27.2387L17.6178 29V8.61935C17.6178 7.69677 17.6178 7.02581 18.2565 7.27742C19.1348 7.52903 19.2146 8.45161 19.2146 9.37419ZM29.5941 20.0258C27.2787 19.1871 24.8036 18.8516 22.4083 19.1032C21.0779 19.1906 19.8294 19.5869 18.5759 20.0258V23.2968L23.7656 21.2839C24.8036 20.9484 25.8415 20.8645 26.8795 21.1161C27.6779 21.3677 27.5182 21.871 26.5601 22.2903L18.5759 25.3935V28.5806L29.5941 24.3032C30.3925 23.9677 31.1111 23.5484 31.7499 22.8774C32.3088 22.0387 32.0692 20.8645 29.5941 20.0258Z">
@@ -144,27 +144,20 @@
             </a>
 
             <!-- Jailbreak flavor options -->
-            <div id="choosejb-initial" class="bg-gray-800 p-6 rounded-lg shadow-xl text-center">
+            <div id="choosejb-initial" class="panel p-6 text-center">
                 <h3 class="text-xl font-semibold mb-4">Choose your HEN flavor</h3>
                 <div class="flex flex-col sm:flex-row justify-center gap-4 sm:gap-8 rtl:gap-4 sm:rtl:gap-8">
-                    <label
-                        class="flex items-center px-4 py-2 rounded-lg bg-gray-700/60 hover:bg-gray-700 transition-colors cursor-pointer shadow border-2 border-transparent focus-within:border-blue-500 w-full sm:w-auto mb-2 sm:mb-0"
-                        id="goldhen-label-initial">
-                        <input type="radio" name="hen" value="GoldHEN" onchange="saveJbFlavor(this.name, this.value)"
-                            class="accent-blue-500 w-5 h-5 ml-3 focus:ring-2 focus:ring-blue-400">
-                        <span class="text-lg font-semibold text-white/90 select-none">GoldHEN</span>
+                    <label class="choice-btn w-full sm:w-auto mb-2 sm:mb-0" id="goldhen-label-initial">
+                        <input type="radio" name="hen" value="GoldHEN" onchange="saveJbFlavor(this.name, this.value)">
+                        <span>GoldHEN</span>
                     </label>
-                    <label id="PS4HEN-label-initial"
-                        class="flex items-center px-4 py-2 rounded-lg bg-gray-700/60 hover:bg-gray-700 transition-colors cursor-pointer shadow border-2 border-transparent focus-within:border-blue-500 w-full sm:w-auto">
-                        <input type="radio" name="hen" value="PS4HEN" onchange="saveJbFlavor(this.name, this.value)"
-                            class="accent-blue-500 w-5 h-5 ml-3 focus:ring-2 focus:ring-blue-400">
-                        <span class="text-lg font-semibold text-white/90 select-none">PS4HEN</span>
+                    <label class="choice-btn w-full sm:w-auto mb-2 sm:mb-0" id="PS4HEN-label-initial">
+                        <input type="radio" name="hen" value="PS4HEN" onchange="saveJbFlavor(this.name, this.value)">
+                        <span>PS4HEN</span>
                     </label>
-                    <label id="nexHEN-label-initial"
-                        class="flex items-center px-4 py-2 rounded-lg bg-gray-700/60 hover:bg-gray-700 transition-colors cursor-pointer shadow border-2 border-transparent focus-within:border-blue-500 w-full sm:w-auto">
-                        <input type="radio" name="hen" value="nexHEN" onchange="saveJbFlavor(this.name, this.value)"
-                            class="accent-blue-500 w-5 h-5 ml-3 focus:ring-2 focus:ring-blue-400">
-                        <span class="text-lg font-semibold text-white/90 select-none">nexHEN</span>
+                    <label class="choice-btn w-full sm:w-auto" id="nexHEN-label-initial">
+                        <input type="radio" name="hen" value="nexHEN" onchange="saveJbFlavor(this.name, this.value)">
+                        <span>nexHEN</span>
                     </label>
                 </div>
             </div>
@@ -182,7 +175,7 @@
         <section id="exploit-main-screen" class="flex w-full bg-gray-900 text-white transition-opacity duration-700">
             <div id="exploitContainer" class="grid md:grid-cols-2">
                 <!-- Exploit console panel -->
-                <div id="exploit-status-panel" class="bg-gray-800 p-6 rounded-lg flex flex-col h-full w-full">
+                <div id="exploit-status-panel" class="panel p-6 flex flex-col h-full w-full">
                     <div class="flex justify-between w-auto" style="align-items: baseline;">
                         <h2 class="text-xl font-semibold mb-4">Exploit status</h2>
                         <button id="successRate" style="white-space: nowrap;"
@@ -197,25 +190,18 @@
                         <pre id='console'><center>--</center></pre>
                     </div>
                     <!-- HEN Selector -->
-                    <div id="henSelection" class="flex items-center justify-center">
-                        <label
-                            class="flex items-center px-2 py-1 rounded bg-gray-700/60 hover:bg-gray-700 cursor-pointer shadow border-2 border-transparent focus-within:border-blue-500"
-                            id="goldhen-label-exploit">
-                            <input type="radio" name="hen2" value="GoldHEN" class="accent-blue-500 w-4 h-4 ml-2"
-                                onchange="saveJbFlavor(this.name, this.value)">
-                            <span class="text-base font-semibold text-white/90 select-none">GoldHEN</span>
+                    <div id="henSelection" class="flex items-center justify-center gap-2">
+                        <label class="choice-btn" id="goldhen-label-exploit">
+                            <input type="radio" name="hen2" value="GoldHEN" onchange="saveJbFlavor(this.name, this.value)">
+                            <span>GoldHEN</span>
                         </label>
-                        <label id="PS4HEN-label-exploit"
-                            class="flex items-center px-2 py-1 rounded bg-gray-700/60 hover:bg-gray-700 cursor-pointer shadow border-2 border-transparent focus-within:border-blue-500">
-                            <input type="radio" name="hen2" value="PS4HEN" class="accent-blue-500 w-4 h-4 ml-2"
-                                onchange="saveJbFlavor(this.name, this.value)">
-                            <span class="text-base font-semibold text-white/90 select-none">PS4HEN</span>
+                        <label class="choice-btn" id="PS4HEN-label-exploit">
+                            <input type="radio" name="hen2" value="PS4HEN" onchange="saveJbFlavor(this.name, this.value)">
+                            <span>PS4HEN</span>
                         </label>
-                        <label id="nexHEN-label-exploit"
-                            class="flex items-center px-2 py-1 rounded bg-gray-700/60 hover:bg-gray-700 cursor-pointer shadow border-2 border-transparent focus-within:border-blue-500">
-                            <input type="radio" name="hen2" value="nexHEN" class="accent-blue-500 w-4 h-4 ml-2"
-                                onchange="saveJbFlavor(this.name, this.value)">
-                            <span class="text-base font-semibold text-white/90 select-none">nexHEN</span>
+                        <label class="choice-btn" id="nexHEN-label-exploit">
+                            <input type="radio" name="hen2" value="nexHEN" onchange="saveJbFlavor(this.name, this.value)">
+                            <span>nexHEN</span>
                         </label>
                     </div>
                     <div id="exploitActions">
@@ -236,7 +222,7 @@
                 </div>
 
                 <!-- Payloads section -->
-                <div id="payloadsSection" class="gap-4 bg-gray-800 p-6 rounded-lg flex flex-col h-full">
+                <div id="payloadsSection" class="panel gap-4 p-6 flex flex-col h-full">
                     <div class="flex justify-between">
                         <div>
                             <h2 class="text-xl font-semibold mb-4" id="payloads-section-title">
@@ -387,20 +373,20 @@
                     </div>
                     <div id="payloadsGrid" class="space-y-3 overflow-y-auto flex-grow max-h-[calc(100vh-250px)]"
                         style="overflow-x: hidden !important;">
-                        <div id="default-tab-content" class="bg-gray-800">
-                            <div class="hidden p-4 rounded-lg bg-gray-50 bg-gray-800" id="tools" role="tabpanel"
+                        <div id="default-tab-content">
+                            <div class="hidden p-4" id="tools" role="tabpanel"
                                 aria-labelledby="tools-tab">
                             </div>
-                            <div class="hidden p-4 rounded-lg bg-gray-50 bg-gray-800" id="homebrew" role="tabpanel"
+                            <div class="hidden p-4" id="homebrew" role="tabpanel"
                                 aria-labelledby="homebrew-tab">
                             </div>
-                            <div class="hidden p-4 rounded-lg bg-gray-50 bg-gray-800" id="linux" role="tabpanel"
+                            <div class="hidden p-4" id="linux" role="tabpanel"
                                 aria-labelledby="linux-tab">
                             </div>
-                            <div class="hidden p-4 rounded-lg bg-gray-50 bg-gray-800" id="advanced" role="tabpanel"
+                            <div class="hidden p-4" id="advanced" role="tabpanel"
                                 aria-labelledby="advanced-tab">
                             </div>
-                            <div class="hidden p-4 rounded-lg bg-gray-50 bg-gray-800" id="custom" role="tabpanel"
+                            <div class="hidden p-4" id="custom" role="tabpanel"
                                 aria-labelledby="custom-tab">
                                 <p class="text-sm text-white/80 mb-2" id="customPayloadUpload">Upload a custom payload
                                     file</p>
@@ -438,7 +424,7 @@
     <!-- Popups -->
     <div class="fixed inset-0 bg-black/50 z-50 flex backdrop-blur-sm items-center justify-center p-4 hidden"
         id="about-popup-overlay">
-        <div id="about-popup" class="bg-gray-800 p-6 rounded-lg shadow-xl w-full max-w-md">
+        <div id="about-popup" class="panel p-6 w-full max-w-md">
             <h2 class="text-2xl font-bold">关于 鲁哆啦 Ludora</h2>
             <div class="space-y-2 text-white/80">
                 <p>Version: 2.0</p>
@@ -446,7 +432,7 @@
                 <p>Hosted on GitHub</p>
             </div>
             <div id="PS4FWOK" class="mt-4">
-                <h3 class="text-l font-bold mb-4">Supported PS4 firmware</h3>
+                <h3 class="eyebrow mb-4">Supported PS4 firmware</h3>
                 <div id="listfw" class="grid-cols-4 text-sm text-white/70 mb-4">
                     <p id="fw450-507">4.50-5.07</p>
                     <p id="fw67">6.7x</p>
@@ -463,7 +449,7 @@
             <small id="payloaderFirmwareSemiSupported">
                 <i class="text-white/70">* Loading payloads through a Payload Loader server is supported.</i>
             </small>
-            <h3 class="text-l font-bold mt-4 mb-2" id="creditsHeader">Credits</h3>
+            <h3 class="eyebrow mt-4 mb-2" id="creditsHeader">Credits</h3>
             <div class="flex flex-wrap justify-around text-sm text-white/70 mb-2">
                 <p>abc</p>
                 <p>sleirsgoevy</p>
@@ -501,11 +487,11 @@
     <div class="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 flex items-center justify-center p-4 hidden"
         id="settings-popup-overlay">
         <div id="settings-popup"
-            class="bg-gray-800 p-6 rounded-lg shadow-xl w-full max-w-lg max-h-[90vh] overflow-y-auto">
+            class="panel p-6 w-full max-w-lg max-h-[90vh] overflow-y-auto">
             <h2 class="text-2xl font-bold mb-4">设置</h2>
             <!-- Choose GoldHEN version -->
             <div id="chooseGoldHEN" class="mb-4">
-                <h3 class="text-lg font-semibold mb-2" id="ghVer">GoldHEN Versions</h3>
+                <h3 class="eyebrow mb-2" id="ghVer">GoldHEN Versions</h3>
                 <div class="radio-group space-y-2">
                     <label class="flex items-center text-white/80">
                         <input type="radio" name="goldhen" value="GHv2.4b18.14" onchange="setGoldHENVer(this.value);">
@@ -543,7 +529,7 @@
                 </div>
             </div>
             <div id="chooseExploitChain" class="mb-4">
-                <h3 class="text-lg font-semibold mb-2" id="exploitChainTitle">Exploit Chain</h3>
+                <h3 class="eyebrow mb-2" id="exploitChainTitle">Exploit Chain</h3>
                 <div class="radio-group space-y-2 flex flex-wrap">
                     <label class="flex items-center text-white/80" id="modularLapseExp">
                         <input type="radio" name="exploitChain" value="0" onchange="exploitChain(this.value);">
@@ -596,7 +582,7 @@
                 </div>
             </div>
             <div id="advancedPayloads" class="mb-6">
-                <h3 class="text-lg font-semibold mb-2" id="optionsHeader">Options</h3>
+                <h3 class="eyebrow mb-2" id="optionsHeader">Options</h3>
                 <div class="radio-group flex flex-wrap mb-4">
                     <label class="flex items-center text-white/80">
                         <input type="checkbox" id="advancedPayloadsInput" onclick="setAdvancedPayloads(this.checked)">
@@ -648,11 +634,11 @@
 
     <div class="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 flex items-center justify-center p-4 hidden"
         id="theme-popup-overlay">
-        <div id="theme-popup" class="bg-gray-800 p-6 rounded-lg shadow-xl w-full max-w-lg max-h-[90vh] overflow-y-auto">
+        <div id="theme-popup" class="panel p-6 w-full max-w-lg max-h-[90vh] overflow-y-auto">
             <h2 class="text-2xl font-bold mb-4">Customization Settings</h2>
             <!-- Language chooser -->
             <div id="chooselang" class="mb-6">
-                <h3 class="text-lg font-semibold mb-2">Language</h3>
+                <h3 class="eyebrow mb-2">Language</h3>
                 <div class="radio-group space-y-2 flex flex-wrap">
                     <!-- Language options -->
                     <label class="flex items-center text-white/80">
@@ -723,7 +709,7 @@
                 </div>
             </div>
             <div id="chooseTheme" class="mb-4 flex">
-                <h3 class="text-lg font-semibold mb-2" id="layout">Layout</h3>
+                <h3 class="eyebrow mb-2" id="layout">Layout</h3>
                 <div class="radio-group space-y-2 flex flex-wrap flex-row" id="layouts">
                     <label class="flex items-center text-white/80">
                         <input type="radio" name="theme" value="index" onchange="setLayout(this.value);">
@@ -735,7 +721,7 @@
                     </label>
                 </div>
                 <!-- Color  -->
-                <h3 class="text-lg font-semibold mb-2" id="themeWord">Theme</h3>
+                <h3 class="eyebrow mb-2" id="themeWord">Theme</h3>
                 <div class="radio-group space-y-2 flex flex-wrap" id="colors">
                     <label class="flex items-center text-white/80">
                         <input type="radio" name="colorTheme" value="default" onchange="setTheme(this.value);">
@@ -759,13 +745,13 @@
 
     <div class="fixed inset-0 bg-black/50 z-50 flex backdrop-blur-sm items-center justify-center p-4 hidden"
         id="choose-fanThreshold-overlay">
-        <div id="choose-fanThreshold" class="bg-gray-800 p-6 rounded-lg shadow-xl w-full max-w-md">
+        <div id="choose-fanThreshold" class="panel p-6 w-full max-w-md">
             <h2 class="text-2xl font-bold mb-4">Fan Threshold</h2>
             <div class="space-y-2 text-white/80">
                 <p>Sets the temperature threshold where the fan will kick into turbo.</p>
             </div>
             <div class="mt-6">
-                <h3 class="text-l font-bold mb-4">Select a temperature</h3>
+                <h3 class="eyebrow mb-4">Select a temperature</h3>
                 <div class="flex justify-around gap-2 text-sm text-white/70 w-full">
                     <button class="mt-6 hover:bg-blue-700 p-3 rounded font-semibold transition-colors" id="60"
                         onclick="loadFanThreshold(this.id);">60°C</button>
