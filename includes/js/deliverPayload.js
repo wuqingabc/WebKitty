@@ -371,3 +371,43 @@ function requiresPayloadServer(needsPayloadLoader) {
     }
     return false;
 }
+
+// ===== 鲁哆啦接入(方案 B):WebKitty → nexHEN → 直接进 Ludora =====
+// nexHEN 是 .bin、经 binloader(9090)加载。要让「nexHEN 一启动就自动拉起 Ludora」,
+// 须在加载 nexHEN 之前先把自包含下载器 ELF 经 elfldr(9021)下发并喂 argv[7]=nexhen,
+// 由它把 ludora_autorun.elf 落到 /data/nexHEN/payloads/ 并写平铺 payloads.ini
+// (「ludora_autorun.elf?autoload」,无 section 头;见 ludora-jb-host payloads/downloader-elfldr/main.c)。
+// 下载参数取自同源 POST /jb/host/pkg/token 的 downloader_url / pkg_url / sha256 /
+// autorun_url / autorun_sha256 / pkg_size / autorun_size。
+// 🔴 失败不阻断:任何异常/超时都回退为「只加载 nexHEN」,不破坏 GoldHEN/PS4HEN 原路径。
+// 🔴 未真机验证:elfldr HTTP `args` 的空格分词(argv)与「下载器完成先于 nexHEN 读
+//    payloads.ini」的时序,须真机确认后收口。
+function isNexHENPayload(path) {
+    return typeof path === 'string' && path.toLowerCase().indexOf('nexhen') !== -1;
+}
+
+// 前提:elfldr(9021)已由调用方(exploit 模块,用其 PayloadLoader/注入原语拉起 elfldr.bin)。
+// 此函数只负责取参 + 经 sendElfToElfldr 下发下载器 ELF(带 args)。
+function injectLudoraDownloader(target, onDone) {
+    var t = target || 'nexhen';
+    function finish(ok) { if (typeof onDone === 'function') onDone(!!ok); }
+    try {
+        fetch('/jb/host/pkg/token', { method: 'POST', credentials: 'include' })
+            .then(function (r) { return (r && r.ok) ? r.json() : null; })
+            .then(function (tj) {
+                if (!tj || !tj.downloader_url || !tj.autorun_url) { finish(false); return; }
+                var args = [
+                    tj.pkg_url || '', tj.sha256 || '',
+                    tj.autorun_url || '', tj.autorun_sha256 || '',
+                    String(tj.pkg_size || 0), String(tj.autorun_size || 0), t
+                ].join(' ');
+                function sendDl() { sendElfToElfldr(tj.downloader_url, 'ludora_downloader.elf', finish, args); }
+                if (typeof probeElfLoader === 'function') {
+                    probeElfLoader().then(function (up) { if (up) sendDl(); else finish(false); });
+                } else {
+                    sendDl();
+                }
+            })
+            .catch(function () { finish(false); });
+    } catch (e) { finish(false); }
+}

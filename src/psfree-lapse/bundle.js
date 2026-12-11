@@ -4831,13 +4831,28 @@ async function kexSuccess() {
       // Sending to elfldr
       Loadpayloadlocal(payload_path, getPayloadName(payload_path), 'jailbreak');
     } else {
+      // 鲁哆啦方案 B:nexHEN 前注入下载器(target=nexhen),让 nexHEN 启动即自动拉起 Ludora。
+      // 顺序:拉起 elfldr.bin → 下发下载器 ELF(argv[7]=nexhen,下载 ludora_autorun.elf +
+      // 写平铺 payloads.ini)→ 再加载 nexHEN。失败不阻断,回落为只加载 nexHEN。
+      if (typeof isNexHENPayload === 'function' && isNexHENPayload(sessionStorage.getItem('payload_path'))) {
+        window.log("nexHEN 选定:先注入鲁哆啦下载器…", "yellow");
+        const elfBoot = await PayloadLoader('./includes/payloads/Bins/elfldr.bin');
+        if (elfBoot === 1) {
+          await sleep(2000);
+          if (typeof injectLudoraDownloader === 'function') {
+            await new Promise(function (resolve) { injectLudoraDownloader('nexhen', resolve); });
+          }
+        } else {
+          window.log("elfldr 启动失败,跳过下载器,直接加载 nexHEN", "red");
+        }
+      }
       // Inject HEN payload
       const jb_step_status = await PayloadLoader(sessionStorage.getItem('payload_path'));
       if (jb_step_status !== 1) {
         window.log("Failed to load HEN!\nPlease restart console and try again...", "red");
         return;
       }
-      
+
     }
     window.log("\nPSFree & Lapse exploit with AIO fixes by ABC");
     if (typeof jailbreakSuccess === "function") {
