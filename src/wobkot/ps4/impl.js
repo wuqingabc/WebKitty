@@ -242,8 +242,10 @@ async function inject_ludora(payload_path) {
       saU8[2] = 0; saU8[3] = 53;                        // sin_port=53(网络字节序)
       saU8[4] = 8; saU8[5] = 8; saU8[6] = 8; saU8[7] = 8; // 8.8.8.8
       if (fn.connect.invoke(sock, saAddr, 16) !== 0) {
+        let es = "";
+        try { es = " errno=" + errno() + "(" + strerror() + ")"; } catch (e) {}
         mem.free(saAddr); fn.close.invoke(sock);
-        mark("LUDORA-SELFIP", "connect-fail"); return null;
+        mark("LUDORA-SELFIP", "connect-fail" + es); return null;
       }
       mem.bset(saAddr, 16, 0);
       const lenAddr = mem.alloc(4);
@@ -302,10 +304,18 @@ async function inject_ludora(payload_path) {
         if (sock >= 0) {
           const c = fn.connect.invoke(sock, saAddr, 16);
           attempts++;
-          // connect 返回 -1(ECONNREFUSED)=socksrv 未监听;0=已监听。打前 5 次结果,
-          // 据此区分「socksrv 没起来」还是「connect 卡死(后续不再出现 probe)」。
-          if (attempts <= 5 || c === 0) mark("ELFLDR2-WAIT", "probe#" + attempts + " connect=" + c);
-          if (c !== 0) { fn.close.invoke(sock); sock = -1; }
+          // connect 失败时立刻读 errno(close 之前,close 会改 errno)。裸 syscall 只
+          // 返回 -1,真 errno 在 _error;据此一锤定音区分 EPERM(1,jail 隔离)与
+          // ECONNREFUSED(61,socksrv 未监听)、ENETUNREACH(51)等。
+          if (c !== 0) {
+            let es = "";
+            try { es = " errno=" + errno() + "(" + strerror() + ")"; } catch (e) {}
+            if (attempts <= 5) mark("ELFLDR2-WAIT", "probe#" + attempts + " connect=" + c + es);
+            fn.close.invoke(sock);
+            sock = -1;
+          } else {
+            mark("ELFLDR2-WAIT", "probe#" + attempts + " connect=0 OK");
+          }
         }
         if (sock < 0) await new Promise(function (r) { setTimeout(r, 150); });
       }
