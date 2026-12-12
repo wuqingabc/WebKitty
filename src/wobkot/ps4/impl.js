@@ -222,8 +222,63 @@ async function inject_ludora(payload_path) {
     } catch (e) { return null; }
   };
 
-  // 等 elfldr 真正监听 9021。对齐 slopkit:用 connect syscall 轮询 127.0.0.1:9021,
-  // 与 deliverPayload.js 里 sendPayload 写死的 ELFLDR=127.0.0.1 一致。默认的
+  // 12.52 wobkot 的 jail loopback 与宿主 loopback 隔离:elfldr/socksrv 在宿主(prison0)
+  // 监听 0.0.0.0:9021,报真实接口 IP(实测 192.168.3.90/wlan0)。jail 里的 127.0.0.1 连不到
+  // 它(ECONNREFUSED),必须用 PS4 真实接口 IP 连。用「UDP connect 到 8.8.8.8:53 →
+  // getsockname」取本机源 IP:UDP connect 无握手、无需回包,只要机器有默认路由(越狱链路
+  // 本来就要联网下 COS)即返回;即使 8.8.8.8 被 null-route,内核仍按路由表选源地址。
+  let _selfIp = null;
+  const get_self_ip = function () {
+    if (_selfIp) return _selfIp;
+    try {
+      const sock = fn.socket.invoke(2, 2, 0);          // AF_INET, SOCK_DGRAM
+      if (sock < 0) { mark("LUDORA-SELFIP", "socket-fail"); return null; }
+      const saAddr = mem.alloc(16);
+      mem.bset(saAddr, 16, 0);
+      const saU8 = new Uint8Array(ArrayBuffer.from(saAddr, 16));
+      saU8[0] = 16; saU8[1] = 2;                        // sin_len, AF_INET
+      saU8[2] = 0; saU8[3] = 53;                        // sin_port=53(网络字节序)
+      saU8[4] = 8; saU8[5] = 8; saU8[6] = 8; saU8[7] = 8; // 8.8.8.8
+      if (fn.connect.invoke(sock, saAddr, 16) !== 0) {
+        mem.free(saAddr); fn.close.invoke(sock);
+        mark("LUDORA-SELFIP", "connect-fail"); return null;
+      }
+      mem.bset(saAddr, 16, 0);
+      const lenAddr = mem.alloc(4);
+      const lenU8 = new Uint8Array(ArrayBuffer.from(lenAddr, 4));
+      lenU8[0] = 16; lenU8[1] = 0; lenU8[2] = 0; lenU8[3] = 0; // socklen_t=16(小端)
+      const r = fn.getsockname.invoke(sock, saAddr, lenAddr);
+      fn.close.invoke(sock);
+      const ipU8 = new Uint8Array(ArrayBuffer.from(saAddr, 16));
+      mem.free(saAddr); mem.free(lenAddr);
+      if (r !== 0) { mark("LUDORA-SELFIP", "getsockname-fail r=" + r); return null; }
+      if (ipU8[4] === 0 && ipU8[5] === 0 && ipU8[6] === 0 && ipU8[7] === 0) {
+        mark("LUDORA-SELFIP", "0.0.0.0"); return null;
+      }
+      const ip = ipU8[4] + "." + ipU8[5] + "." + ipU8[6] + "." + ipU8[7];
+      _selfIp = ip;
+      mark("LUDORA-SELFIP", ip);
+      return ip;
+    } catch (e) { return null; }
+  };
+  // 把 "a.b.c.d" 写进 sockaddr_in 的 sin_addr(saU8[4..7]);取不到则回退 127.0.0.1。
+  const set_sa_ip = function (saU8, ipStr) {
+    if (ipStr) {
+      const p = ipStr.split(".");
+      if (p.length === 4) {
+        saU8[4] = parseInt(p[0], 10) & 0xff;
+        saU8[5] = parseInt(p[1], 10) & 0xff;
+        saU8[6] = parseInt(p[2], 10) & 0xff;
+        saU8[7] = parseInt(p[3], 10) & 0xff;
+        return true;
+      }
+    }
+    saU8[4] = 127; saU8[5] = 0; saU8[6] = 0; saU8[7] = 1;
+    return false;
+  };
+
+  // 等 elfldr 真正监听 9021。用 connect syscall 轮询 PS4 真实接口 IP:9021(12.52 wobkot
+  // 的 jail loopback 与宿主隔离,127.0.0.1 连不到)。默认的
   // probeElfLoader(XHR GET 局域网 IP)判定太松(onload 即 true、404 也算通),会在
   // elfldr 未就绪时误判,导致后续 POST 下载器 post-failed。
   const wait_elfldr = async function (timeoutMs) {
@@ -236,7 +291,7 @@ async function inject_ludora(payload_path) {
       saU8[1] = 2;                           // AF_INET
       saU8[2] = (9021 >> 8) & 0xff;          // sin_port 高字节
       saU8[3] = 9021 & 0xff;                 // sin_port 低字节
-      saU8[4] = 127; saU8[5] = 0; saU8[6] = 0; saU8[7] = 1; // sin_addr=127.0.0.1
+      set_sa_ip(saU8, get_self_ip());          // sin_addr=PS4 真实接口 IP(12.52 loopback 隔离)
       let sock = -1;
       let attempts = 0;
       const deadline = Date.now() + (timeoutMs || 10000);
@@ -270,6 +325,7 @@ async function inject_ludora(payload_path) {
   const send_uri_syscall = function (url, payloadName, onDone, args) {
     const finish = (ok) => { if (typeof onDone === "function") onDone(ok); };
     try {
+      var ip = get_self_ip() || "127.0.0.1";
       var fileName = payloadName || "ludora_downloader.elf";
       var dlUrl = url;
       // 保持 https 直下:elfldr.bin(440168B)是 wobkot/slopkit 共用的标准版,链接
@@ -278,9 +334,9 @@ async function inject_ludora(payload_path) {
       if (args) dlUrl += (dlUrl.indexOf("?") === -1 ? "?" : "&") + "args=" + encodeURIComponent(args);
       dlUrl += (dlUrl.indexOf("?") === -1 ? "?" : "&") + "pipe=0";
       var path = "/" + encodeURIComponent(fileName) + "?uri=" + encodeURIComponent(dlUrl);
-      var req = "GET " + path + " HTTP/1.1\r\nHost: 127.0.0.1:9021\r\nConnection: close\r\n\r\n";
+      var req = "GET " + path + " HTTP/1.1\r\nHost: " + ip + ":9021\r\nConnection: close\r\n\r\n";
 
-      // 构造 sockaddr_in(127.0.0.1:9021),与 wait_elfldr 相同
+      // 构造 sockaddr_in(PS4 真实接口 IP:9021),与 wait_elfldr 相同
       const saAddr = mem.alloc(16);
       mem.bset(saAddr, 16, 0);
       const saU8 = new Uint8Array(ArrayBuffer.from(saAddr, 16));
@@ -288,7 +344,7 @@ async function inject_ludora(payload_path) {
       saU8[1] = 2;                           // AF_INET
       saU8[2] = (9021 >> 8) & 0xff;          // sin_port 高字节
       saU8[3] = 9021 & 0xff;                 // sin_port 低字节
-      saU8[4] = 127; saU8[5] = 0; saU8[6] = 0; saU8[7] = 1; // 127.0.0.1
+      set_sa_ip(saU8, ip);                         // sin_addr=PS4 真实接口 IP
 
       const sock = fn.socket.invoke(2, 1, 0);
       if (sock < 0) { mem.free(saAddr); mark("LUDORA-SEND", "socket-failed"); finish(false); return; }
