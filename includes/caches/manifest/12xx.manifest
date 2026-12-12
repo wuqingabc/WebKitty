@@ -1,5 +1,5 @@
 CACHE MANIFEST
-# v10
+# v11
 # Generated on 2026-12-12
 
 CACHE:
@@ -86,7 +86,7 @@ CACHE:
 ../../../includes/payloads/Linux/linux-512mb.elf
 ../../../includes/payloads/Linux/linux-64mb.elf
 ../../../src/slopkit/core.js
-../../../src/slopkit/core.js?v=10
+../../../src/slopkit/core.js?v=11
 ../../../src/slopkit/int64.js
 ../../../src/slopkit/mem.js
 ../../../src/slopkit/ps4_offsets.js
@@ -94,13 +94,13 @@ CACHE:
 ../../../src/slopkit/chain_lapse.js
 ../../../src/slopkit/chain_poops.js
 ../../../src/relapse/core.js
-../../../src/relapse/core.js?v=10
+../../../src/relapse/core.js?v=11
 ../../../src/relapse/int64.js
 ../../../src/relapse/mem.js
 ../../../src/relapse/ps4_offsets.js
 ../../../src/relapse/rpc_worker.js
 ../../../src/relapse/jb.js
-../../../src/relapse/jb.js?v=10
+../../../src/relapse/jb.js?v=11
 ../../../src/wobkot/ps4/impl.js
 ../../../src/wobkot/ps4/afterglow.js
 ../../../src/wobkot/kernel.js
