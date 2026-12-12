@@ -228,6 +228,7 @@ async function inject_ludora(payload_path) {
   // elfldr 未就绪时误判,导致后续 POST 下载器 post-failed。
   const wait_elfldr = async function (timeoutMs) {
     try {
+      mark("ELFLDR2-WAIT", "start");
       const saAddr = mem.alloc(16);
       mem.bset(saAddr, 16, 0);
       const saU8 = new Uint8Array(ArrayBuffer.from(saAddr, 16));
@@ -237,16 +238,22 @@ async function inject_ludora(payload_path) {
       saU8[3] = 9021 & 0xff;                 // sin_port 低字节
       saU8[4] = 127; saU8[5] = 0; saU8[6] = 0; saU8[7] = 1; // sin_addr=127.0.0.1
       let sock = -1;
+      let attempts = 0;
       const deadline = Date.now() + (timeoutMs || 10000);
       while (sock < 0 && Date.now() < deadline) {
         sock = fn.socket.invoke(2, 1, 0);     // AF_INET, SOCK_STREAM
         if (sock >= 0) {
           const c = fn.connect.invoke(sock, saAddr, 16);
+          attempts++;
+          // connect 返回 -1(ECONNREFUSED)=socksrv 未监听;0=已监听。打前 5 次结果,
+          // 据此区分「socksrv 没起来」还是「connect 卡死(后续不再出现 probe)」。
+          if (attempts <= 5 || c === 0) mark("ELFLDR2-WAIT", "probe#" + attempts + " connect=" + c);
           if (c !== 0) { fn.close.invoke(sock); sock = -1; }
         }
         if (sock < 0) await new Promise(function (r) { setTimeout(r, 150); });
       }
-      if (sock < 0) { mark("ELFLDR2-WAIT", "connect-timeout"); return false; }
+      if (sock < 0) { mark("ELFLDR2-WAIT", "connect-timeout attempts=" + attempts); return false; }
+      mark("ELFLDR2-WAIT", "connected");
       fn.close.invoke(sock);
       return true;
     } catch (e) {
