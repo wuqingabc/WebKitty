@@ -166,6 +166,8 @@ async function inject_ludora(payload_path) {
   const mark = (t, m) => logger.info(`[ludora:${t}] ${m}`);
   const state = (msg) => logger.info(msg);
 
+  mark("LUDORA-VER", "selfip-v2");
+
   const boot_elfldr = async function () {
     try {
       const bin_u8 = await load_file("./includes/payloads/Bins/elfldr.bin");
@@ -259,7 +261,7 @@ async function inject_ludora(payload_path) {
       _selfIp = ip;
       mark("LUDORA-SELFIP", ip);
       return ip;
-    } catch (e) { return null; }
+    } catch (e) { mark("LUDORA-SELFIP", "threw:" + (e && e.message ? e.message : String(e))); return null; }
   };
   // 把 "a.b.c.d" 写进 sockaddr_in 的 sin_addr(saU8[4..7]);取不到则回退 127.0.0.1。
   const set_sa_ip = function (saU8, ipStr) {
