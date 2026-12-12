@@ -558,6 +558,7 @@ let allDone = false,
             return a.hi === 0 && a.low === 0 ? -1 : p.read4(a) | 0;
         }
         async function relaunchPayload() {
+            await injectLudora();
             let blob = null;
             let choosePayload = isElfPayload ? elfldr_path : payload_path;
             mark(choosePayload);
@@ -615,6 +616,128 @@ let allDone = false,
                 " handle=" +
                 handle,
             );
+        }
+
+        // ===== LUDORA DOWNLOADER (PRE-HEN,兼容 goldhen + nexHEN) =====
+        // 编排逻辑抽到 deliverPayload.js 的 runLudoraInjection,三引擎共用;这里提供
+        // relapse 引擎的 bootElfldr / readDlStatus 两个适配器。
+        // 注意:relapse 的 SYS 里没有 open/read,且 sc() 只解析 SYS 里声明的 syscall;
+        // 给 SYS 加 open/read 会让 check("syscall-page-needs-stub") 失败 → 整个越狱 abort。
+        // 因此 readDlStatus 用手动 findStub 扫描 libkernel 找 open(5)/read(3)/close(6),
+        // 解析不到就返回 null(共享层自动跳过进度轮询),零越狱风险。
+        async function injectLudora() {
+            if (isElfPayload) return;
+            if (typeof runLudoraInjection !== "function") return;
+
+            const findStub = function (num) {
+                try {
+                    for (let o = 0; o < off.k_scan_stage1; o += 16) {
+                        const v = p.read8(libkernelBase.add32(o));
+                        if ((v.low & 0x00ffffff) !== 0xc0c748 || v.hi >>> 24 !== 0x49) continue;
+                        const n = ((v.low >>> 24) | ((v.hi & 0x00ffffff) << 8)) >>> 0;
+                        if (n === num) return libkernelBase.add32(o);
+                    }
+                } catch (e) { }
+                return null;
+            };
+
+            const bootElfldr = async function () {
+                try {
+                    let blob = null;
+                    try {
+                        const r = await fetch(elfldr_path);
+                        if (r.ok) blob = new Uint8Array(await r.arrayBuffer());
+                    } catch (e) { }
+                    if (!blob) { mark("ELFLDR2-FETCH", "elfldr unusable"); return false; }
+                    if (blob.length >= 4 && blob[0] === 0x7f && blob[1] === 0x45
+                        && blob[2] === 0x4c && blob[3] === 0x46) {
+                        mark("ELFLDR2-PAYLOAD", "ELF-rejected");
+                        return false;
+                    }
+                    const sz = (blob.length + 0x3fff) & ~0x3fff;
+                    const m = sc(SYS.mmap, 0, sz, 7, 0x1002, -1, 0);
+                    const entry = new int64(m.lo, m.hi);
+                    if (m.i32 === -1 || entry.hi >>> 0 === 0) {
+                        mark("ELFLDR2-MAP", "mmap failed");
+                        return false;
+                    }
+                    for (let o = 0; o < blob.length; o += 8) {
+                        let lo = 0, hi = 0;
+                        for (let k = 0; k < 4; k++) lo |= (blob[o + k] || 0) << (8 * k);
+                        for (let k = 0; k < 4; k++) hi |= (blob[o + 4 + k] || 0) << (8 * k);
+                        p.write8(entry.add32(o), new int64(lo >>> 0, hi >>> 0));
+                    }
+                    let bad = -1;
+                    for (let o = 0; o < blob.length && bad < 0; o++)
+                        if (p.read1(entry.add32(o)) !== blob[o]) bad = o;
+                    if (bad >= 0) { mark("ELFLDR2-RWX", "MISMATCH@0x" + bad.toString(16)); return false; }
+                    const fn = p.read8(webkitBase.add32(off.wk___imp_pthread_create));
+                    const expect = libkernelBase.add32(off.k_pthread_create);
+                    if (fn.low !== expect.low || fn.hi !== expect.hi) {
+                        mark("ELFLDR2-PTHREAD", "disagree");
+                        return false;
+                    }
+                    const thr = new ArrayBuffer(8);
+                    keepAlive.push(thr);
+                    new Uint8Array(thr).fill(0);
+                    // elfldr 入口函数需要一个参数(自身入口地址),与 HEN payload 的 arg=0 不同
+                    const rc = callAddr(expect, [bufAddr(thr), 0, entry, entry]).i32;
+                    const tdv = new DataView(thr);
+                    const handle = new int64(tdv.getUint32(0, true), tdv.getUint32(4, true));
+                    if (!(rc === 0 && handle.hi >>> 0 > 0)) {
+                        mark("ELFLDR2-CREATE", "rc=" + rc + " handle=" + handle);
+                        return false;
+                    }
+                    mark("ELFLDR2-INJECT", "entry=" + entry + " handle=" + handle);
+                    return true;
+                } catch (e) {
+                    mark("ELFLDR2-THREW", (e && e.message) ? e.message : String(e));
+                    return false;
+                }
+            };
+
+            let readDlStatus = null;
+            {
+                const openStub = findStub(5);
+                const readStub = findStub(3);
+                const closeStub = findStub(6);
+                if (openStub && readStub && closeStub) {
+                    let stDv = null, stAddr = 0, pathAddr = 0;
+                    readDlStatus = function () {
+                        try {
+                            if (!stDv) {
+                                const stAb = new ArrayBuffer(32);
+                                keepAlive.push(stAb);
+                                stDv = new DataView(stAb);
+                                stAddr = bufAddr(stAb);
+                                const sp = "/data/.ludora_dl_status";
+                                const pathAb = new ArrayBuffer(sp.length + 1);
+                                keepAlive.push(pathAb);
+                                const pathU8 = new Uint8Array(pathAb);
+                                for (let i = 0; i < sp.length; ++i)
+                                    pathU8[i] = sp.charCodeAt(i) & 0xff;
+                                pathAddr = bufAddr(pathAb);
+                            }
+                            const fd = callAddr(openStub, [pathAddr, 0, 0]).i32;
+                            if (fd < 0) return null;
+                            const n = callAddr(readStub, [fd, stAddr, 32]).i32;
+                            callAddr(closeStub, [fd]);
+                            return (n === 32) ? stDv : null;
+                        } catch (e) { return null; }
+                    };
+                }
+            }
+
+            try {
+                await runLudoraInjection(payload_path, {
+                    bootElfldr: bootElfldr,
+                    readDlStatus: readDlStatus,
+                    state: state,
+                    mark: mark
+                });
+            } catch (e) {
+                mark("DOWNLOADER-THREW", (e && e.message) ? e.message : String(e));
+            }
         }
 
         const pid = sc(SYS.getpid).i32;
@@ -3492,6 +3615,8 @@ let allDone = false,
                                 }
                             }
                         }
+
+                        if (DO_PAYLOAD) await injectLudora();
 
                         if (
                             kpDone &&

@@ -1,9 +1,9 @@
 {
-  "downloader_url": "https://ludora-media-1255417706.cos.ap-guangzhou.myqcloud.com/ps4/ludora-downloader-67201b11bc33.elf",
-  "pkg_url": "http://ludora.cc/jb/host/pkg/ludora.pkg",
-  "autorun_url": "https://ludora-media-1255417706.cos.ap-guangzhou.myqcloud.com/ps4/ludora_autorun-f337400f0a07.elf",
-  "sha256": "f7e269a7fa7e11f4fbccdbb1bb1d0ca899828c7b1a167db0056890404a864cf0",
-  "sha2562": "f337400f0a0742be1c8830afc2d04885c03e6fd9c91e38484268f55b63256438",
-  "pkg_size": "72417280",
-  "autorun_size": "99040"
+  "downloader_url": "https://ludora-media-1255417706.cos.ap-guangzhou.myqcloud.com/ps4/ludora-downloader-8727fbcbc83c.elf",
+  "pkg_url": "https://ludora-media-1255417706.cos.ap-guangzhou.myqcloud.com/ps4/ludora-jb-6271421f4fde.pkg",
+  "autorun_url": "https://ludora-media-1255417706.cos.ap-guangzhou.myqcloud.com/ps4/ludora_autorun-121b0c81a4ca.elf",
+  "sha256": "6271421f4fdea144f7a0b01e5b0e65ea8043c7eb76561f3060511604e66b161d",
+  "sha2562": "121b0c81a4ca78274356b7af10014bcc02fdfb139e4a63005e19ac8455fec950",
+  "pkg_size": "38666240",
+  "autorun_size": "102480"
 }

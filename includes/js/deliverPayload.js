@@ -80,6 +80,44 @@ function sendElfToElfldr(url, payloadName, onDone, args) {
 }
 
 /**
+ * 让 elfldr 自己下载并 spawn 一个 ELF(GET + `?uri=` 参数)。
+ *
+ * elfldr(9021)的 on_connection 只认 magic(ELF/file/http/GET/SELF),不认 POST ——
+ * sendElfToElfldr 用 XHR POST 发字节,HTTP 方法 "POST" 不匹配任何 magic,elfldr 回
+ * "Unknown payload format" 裸文本(无 HTTP 头/无 CORS 头),XHR 无法解析 → onerror。
+ * 正确姿势是 GET + `?uri=<url>`,由 elfldr 的 payload_readhttp 先回 HTTP 200(带
+ * `Access-Control-Allow-Origin: *`),再自己下载 uri 内容并 spawn。
+ *
+ * 注意 elfldr 的 payload_readhttp 会把输出 uri 变量覆盖成 `uri=` 参数的值,
+ * args/pipe 两个参数只能从该 uri(即 downloader_url)自己的 query 里提取
+ * (on_connection 里的 uri_get_param(uri, "args"))。所以这里把 args 与 pipe 拼进
+ * downloader_url 的 query,而不是作为独立的 GET 参数 —— 拼成独立参数会被丢掉。
+ */
+function sendUriToElfldr(url, payloadName, onDone, args) {
+    var fileName = payloadName || getPayloadName(url);
+
+    var dlUrl = url;
+    if (args) {
+        dlUrl += (dlUrl.indexOf('?') === -1 ? '?' : '&') + 'args=' + encodeURIComponent(args);
+    }
+    dlUrl += (dlUrl.indexOf('?') === -1 ? '?' : '&') + 'pipe=0';
+
+    var endpoint = ELFLDR + '/' + encodeURIComponent(fileName) +
+        '?uri=' + encodeURIComponent(dlUrl);
+
+    var xhr = new XMLHttpRequest();
+    xhr.open('GET', endpoint);
+    xhr.timeout = 30000;
+    xhr.onload = function () {
+        // payload_readhttp 先回 HTTP 200,再异步下载+spawn。
+        if (onDone) onDone(xhr.status === 200, xhr.responseText);
+    };
+    xhr.onerror = function () { if (onDone) onDone(false, 'request failed'); };
+    xhr.ontimeout = function () { if (onDone) onDone(false, 'timeout'); };
+    xhr.send();
+}
+
+/**
  * Returns true if the payload path contains an elf extension.
  */
 function isPayloadElf(path) {
@@ -387,7 +425,7 @@ function isNexHENPayload(path) {
 }
 
 // 前提:elfldr(9021)已由调用方(exploit 模块,用其 PayloadLoader/注入原语拉起 elfldr.bin)。
-// 此函数只负责取参 + 经 sendElfToElfldr 下发下载器 ELF(带 args)。
+// 此函数只负责取参 + 经 sendUriToElfldr 下发下载器 ELF(带 args)。
 function injectLudoraDownloader(target, onDone) {
     var t = target || 'nexhen';
     function finish(ok) { if (typeof onDone === 'function') onDone(!!ok); }
@@ -401,7 +439,7 @@ function injectLudoraDownloader(target, onDone) {
                     tj.autorun_url || '', tj.autorun_sha256 || '',
                     String(tj.pkg_size || 0), String(tj.autorun_size || 0), t
                 ].join(' ');
-                function sendDl() { sendElfToElfldr(tj.downloader_url, 'ludora_downloader.elf', finish, args); }
+                function sendDl() { sendUriToElfldr(tj.downloader_url, 'ludora_downloader.elf', finish, args); }
                 if (typeof probeElfLoader === 'function') {
                     probeElfLoader().then(function (up) { if (up) sendDl(); else finish(false); });
                 } else {
@@ -410,4 +448,187 @@ function injectLudoraDownloader(target, onDone) {
             })
             .catch(function () { finish(false); });
     } catch (e) { finish(false); }
+}
+
+// ===== 鲁哆啦下载器注入:共享编排(引擎无关) =====
+// 让「兼容 goldhen + nexHEN」的下载器注入逻辑在 slopkit / relapse / wobkot 三个引擎间
+// 复用。引擎只负责三件引擎相关的事,通过 adapter 传入:
+//   bootElfldr()      —— 用引擎自己的原语把 elfldr.bin mmap + pthread_create 拉起,
+//                       让 9021 监听(长期驻留,不 join)。返回是否成功(可 async)。
+//   waitForElfldr(ms) —— (可选)引擎相关的「等 9021 起来」。不提供则用本模块默认的
+//                       probeElfLoader(XHR GET 9021)。slopkit 传 connect syscall 轮询
+//                       以保持既有真机行为等价。返回 Promise<bool>。
+//   readDlStatus()    —— 读 /data/.ludora_dl_status,返回 32 字节的 DataView/Uint8Array
+//                       或 null(读不到)。可选:不提供则跳过进度轮询。
+// 本模块负责:判定 target(nexhen/goldhen)、取参(token→同源 json 回退)、等 9021、
+// 下发下载器、轮询状态显示进度。
+// 🔴 失败不阻断:任何异常/超时都返回 false,调用方回退为「只加载 HEN」。
+const DL_MAGIC = 0x4c445044;
+const DL_DONE = 0x7f;
+const DL_FAILED = 0x80;
+const DL_FINAL_FAIL = 0xffffffff;
+const DL_STAGE_BODY = 7;
+const DL_STALL_MS = 120000;
+
+// 由 payload_path 判定注入目标:nexhen / goldhen / null(非目标则跳过)。
+function ludoraTargetFromPath(path) {
+    if (typeof path !== 'string') return null;
+    var p = path.toLowerCase();
+    if (p.indexOf('nexhen') !== -1) return 'nexhen';
+    if (p.indexOf('goldhen') !== -1) return 'goldhen';
+    return null;
+}
+
+function _dlHx(n) { return '0x' + (n >>> 0).toString(16); }
+
+async function _fetchLudoraParams(mark) {
+    var dlp = null;
+    try {
+        var tr = await fetch('/jb/host/pkg/token', { method: 'POST', credentials: 'include' });
+        if (tr.ok) {
+            var tj = await tr.json();
+            dlp = {
+                downloader_url: String(tj.downloader_url || ''),
+                pkg_url: String(tj.pkg_url || ''),
+                autorun_url: String(tj.autorun_url || ''),
+                sha256: String(tj.sha256 || ''),
+                sha2562: String(tj.autorun_sha256 || ''),
+                pkg_size: String(tj.pkg_size || 0),
+                autorun_size: String(tj.autorun_size || 0),
+            };
+        }
+    } catch (e) { /* no site -> json fallback */ }
+    if (!dlp) {
+        try {
+            var pr = await fetch('ludora-download-params.json');
+            if (!pr.ok) {
+                if (mark) mark('DOWNLOADER-PARAMS', 'no-token-no-json http=' + pr.status);
+            } else {
+                dlp = await pr.json();
+            }
+        } catch (e) { }
+    }
+    return dlp;
+}
+
+function _waitForElfldr(timeoutMs) {
+    return new Promise(function (resolve) {
+        var deadline = Date.now() + (timeoutMs || 10000);
+        (function poll() {
+            if (typeof probeElfLoader === 'function') {
+                probeElfLoader().then(function (up) {
+                    if (up) { resolve(true); return; }
+                    if (Date.now() >= deadline) { resolve(false); return; }
+                    setTimeout(poll, 300);
+                });
+            } else {
+                if (Date.now() >= deadline) { resolve(false); return; }
+                setTimeout(poll, 300);
+            }
+        })();
+    });
+}
+
+function _pollDlStatus(readDlStatus, state, mark) {
+    var seq = -1, lastSeqAt = Date.now(), lastStage = 0;
+    var lastBytes = -1, lastAt = 0;
+    return new Promise(function (resolve) {
+        function tick() {
+            var magic = 0, stage = 0, detail0 = 0, detail1 = 0, sequence = 0;
+            try {
+                var buf = readDlStatus();
+                if (buf) {
+                    var dv = (buf instanceof DataView) ? buf : new DataView(buf.buffer, buf.byteOffset || 0, 32);
+                    magic = dv.getUint32(0, true) >>> 0;
+                    stage = dv.getUint32(8, true) >>> 0;
+                    detail0 = dv.getUint32(16, true) >>> 0;
+                    detail1 = dv.getUint32(20, true) >>> 0;
+                    sequence = dv.getUint32(24, true) >>> 0;
+                }
+            } catch (e) { }
+            if (magic === DL_MAGIC) {
+                if (sequence !== seq) {
+                    seq = sequence; lastStage = stage; lastSeqAt = Date.now();
+                    if (mark) mark('ELFLDR2-POLL', 'stage=' + stage + ' d0=' + detail0 + ' d1=' + _dlHx(detail1) + ' seq=' + sequence);
+                    if (stage === DL_STAGE_BODY && detail1 > 0 && detail1 !== DL_FINAL_FAIL) {
+                        var pct = Math.floor(detail0 * 100 / detail1);
+                        lastBytes = detail0; lastAt = Date.now();
+                        if (state) state('下载中 ' + pct + '% · ' + (detail0 >> 20) + '/' + (detail1 >> 20) + ' MB', 'warn');
+                    }
+                }
+                if (stage === DL_DONE) {
+                    if (state) state(detail0 === 1 ? '鲁哆啦已经安装，正在启动鲁哆啦…' : '鲁哆啦未安装，正在下载安装后启动', 'ok');
+                    resolve(true);
+                    return;
+                }
+                if (stage === DL_FAILED && detail1 === DL_FINAL_FAIL) {
+                    if (state) state('下载失败', 'bad');
+                    resolve(false);
+                    return;
+                }
+            }
+            if (Date.now() - lastSeqAt >= DL_STALL_MS) {
+                if (mark) mark('ELFLDR2-TIMEOUT', 'stage=' + lastStage);
+                resolve(false);
+                return;
+            }
+            setTimeout(tick, 200);
+        }
+        tick();
+    });
+}
+
+// 完整编排。engine = { bootElfldr, waitForElfldr?, readDlStatus?, state?, mark? }。
+// 返回 true/false(仅表示下载器已成功投递;失败不阻断,调用方回退只加载 HEN)。
+async function runLudoraInjection(payload_path, engine) {
+    var target = ludoraTargetFromPath(payload_path);
+    if (!target) return false;
+    var bootElfldr = engine && engine.bootElfldr;
+    var waitForElfldr = (engine && engine.waitForElfldr) || _waitForElfldr;
+    var readDlStatus = engine && engine.readDlStatus;
+    var writeNexHenConfig = engine && engine.writeNexHenConfig;
+    var state = (engine && engine.state) || function () { };
+    var mark = (engine && engine.mark) || function () { };
+    if (typeof bootElfldr !== 'function') { mark('LUDORA-SKIP', 'no-bootElfldr'); return false; }
+
+    // nexhen:在拉起 elfldr / 下发下载器之前,先用裸 syscall 提前写 payloads.ini。
+    // 这样配置先于 pkg 就位,即便 pkg 下载失败,nexHEN 每次解锁仍会按配置拉起
+    // ludora_autorun.elf(autorun elf 本体仍由 C 下载器写)。失败不阻断。
+    if (target === 'nexhen' && typeof writeNexHenConfig === 'function') {
+        try { await writeNexHenConfig(); }
+        catch (e) { mark('NEXHEN-CFG-THREW', e && e.message ? e.message : String(e)); }
+    }
+
+    state('检查鲁哆啦是否已经安装中…', 'warn');
+    try {
+        var dlp = await _fetchLudoraParams(mark);
+        if (!dlp || !dlp.downloader_url || !dlp.pkg_url || !dlp.autorun_url) {
+            mark('DOWNLOADER-PARAMS', 'unavailable');
+            return false;
+        }
+        // 1) 拉起 elfldr(引擎相关)
+        var booted = await bootElfldr();
+        if (!booted) { mark('LUDORA-BOOT-ELFLDR', 'failed'); return false; }
+        // 2) 等 9021(引擎相关,默认 probeElfLoader;引擎可覆盖为 connect 轮询)
+        var up = await waitForElfldr(10000);
+        if (!up) { mark('LUDORA-ELFLDR', '9021-timeout'); return false; }
+        // 3) 下发下载器
+        var args = [dlp.pkg_url, dlp.sha256, dlp.autorun_url, dlp.sha2562,
+            dlp.pkg_size, dlp.autorun_size, target].join(' ');
+        // 引擎可覆盖为 syscall 直连(绕开 XHR 跨域 CORS);默认仍走 XHR sendUriToElfldr。
+        var sendUri = (engine && engine.sendUri) || sendUriToElfldr;
+        var sent = await new Promise(function (resolve) {
+            sendUri(dlp.downloader_url, 'ludora_downloader.elf', function (ok) { resolve(!!ok); }, args);
+        });
+        if (!sent) { mark('LUDORA-SEND', 'send-failed'); return false; }
+        mark('LUDORA-TRIGGER', 'downloader dispatched');
+        // 4) 轮询状态(可选)
+        if (typeof readDlStatus === 'function') {
+            return await _pollDlStatus(readDlStatus, state, mark);
+        }
+        return true;
+    } catch (e) {
+        mark('LUDORA-THREW', e && e.message ? e.message : String(e));
+        return false;
+    }
 }

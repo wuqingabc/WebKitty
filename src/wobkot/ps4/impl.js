@@ -156,8 +156,201 @@ async function post_jailbreak() {
   await load_payload();
 }
 
+// ===== LUDORA DOWNLOADER (PRE-HEN,兼容 goldhen + nexHEN) =====
+// 编排逻辑抽到 deliverPayload.js 的 runLudoraInjection,三引擎共用;这里提供 wobkot
+// 引擎的 bootElfldr / readDlStatus 两个适配器。wobkot 的 fn.open 直接吃字符串路径,
+// fn.read 返回 BigInt,读回用 ArrayBuffer.from(addr, len) 包装 DataView。
+async function inject_ludora(payload_path) {
+  if (typeof runLudoraInjection !== "function") return;
+
+  const mark = (t, m) => logger.info(`[ludora:${t}] ${m}`);
+  const state = (msg) => logger.info(msg);
+
+  const boot_elfldr = async function () {
+    try {
+      const bin_u8 = await load_file("./includes/payloads/Bins/elfldr.bin");
+      const size = bin_u8.length.alignUp(PAGE_SIZE);
+      const prot = PROT_READ | PROT_WRITE | PROT_EXEC;
+      const flags = MAP_PRIVATE | MAP_ANONYMOUS;
+
+      const entry_addr = fn.mmap.invoke(0, size, prot, flags, -1, 0);
+      if (entry_addr.eq(-1)) { mark("ELFLDR2-MAP", "mmap failed"); return false; }
+
+      mem.copy(entry_addr, bin_u8.buffer.data(), bin_u8.length);
+
+      const pthread_addr_addr = mem.alloc(8);
+      // elfldr 入口 _start(void) 无参数(arg 会被 bootstrap 的 lea rdi 覆盖),与 HEN
+      // payload 的 arg=0 一致,故这里也传 0,与 load_bin 完全对齐。
+      if (fn.pthread_create.invoke(pthread_addr_addr, 0, entry_addr, 0)) {
+        mark("ELFLDR2-CREATE", "pthread_create failed");
+        return false;
+      }
+
+      const pthread_addr = arw.view(pthread_addr_addr).getBInt(0, true);
+      const pthread_id = arw.view(pthread_addr).getBInt(0, true);
+      mark("ELFLDR2-INJECT", "thread=" + pthread_id);
+
+      // 对齐 load_bin:必须 pthread_join 等 elfldr main 返回。nexHEN fork 的 elfldr
+      // main 不是长期驻留,而是「特权提升(patch ptrace / qaflags / ucred prison /
+      // proc rootdir) → elfldr_spawn_legacy 用 rfork 拉出独立 socksrv 进程监听 9021
+      // → 恢复 → 返回」。若不 join,这些作用于 WebKit 进程的特权操作与主线程(JS)并发,
+      // 会在 ELFLDR2-INJECT 之后让整个 PS4 卡死,wait_elfldr 的 connect 轮询永远跑不到。
+      const ret_addr = mem.alloc(8);
+      if (fn.pthread_join.invoke(pthread_addr, ret_addr)) {
+        mark("ELFLDR2-JOIN", "join failed");
+        return false;
+      }
+      const ret = arw.view(ret_addr).getInt32(0, true);
+      mark("ELFLDR2-JOIN", "ret=" + ret);
+      return true;
+    } catch (e) {
+      mark("ELFLDR2-THREW", (e && e.message) ? e.message : String(e));
+      return false;
+    }
+  };
+
+  let _stAddr = 0;
+  const read_dl_status = function () {
+    try {
+      if (!_stAddr) _stAddr = mem.alloc(32);
+      const fd = fn.open.invoke('/data/.ludora_dl_status', 0, 0);
+      if (fd < 0) return null;
+      const n = fn.read.invoke(fd, _stAddr, 32);
+      fn.close.invoke(fd);
+      if (n !== 32n) return null;
+      return new DataView(ArrayBuffer.from(_stAddr, 32));
+    } catch (e) { return null; }
+  };
+
+  // 等 elfldr 真正监听 9021。对齐 slopkit:用 connect syscall 轮询 127.0.0.1:9021,
+  // 与 deliverPayload.js 里 sendPayload 写死的 ELFLDR=127.0.0.1 一致。默认的
+  // probeElfLoader(XHR GET 局域网 IP)判定太松(onload 即 true、404 也算通),会在
+  // elfldr 未就绪时误判,导致后续 POST 下载器 post-failed。
+  const wait_elfldr = async function (timeoutMs) {
+    try {
+      const saAddr = mem.alloc(16);
+      mem.bset(saAddr, 16, 0);
+      const saU8 = new Uint8Array(ArrayBuffer.from(saAddr, 16));
+      saU8[0] = 16;                          // sin_len
+      saU8[1] = 2;                           // AF_INET
+      saU8[2] = (9021 >> 8) & 0xff;          // sin_port 高字节
+      saU8[3] = 9021 & 0xff;                 // sin_port 低字节
+      saU8[4] = 127; saU8[5] = 0; saU8[6] = 0; saU8[7] = 1; // sin_addr=127.0.0.1
+      let sock = -1;
+      const deadline = Date.now() + (timeoutMs || 10000);
+      while (sock < 0 && Date.now() < deadline) {
+        sock = fn.socket.invoke(2, 1, 0);     // AF_INET, SOCK_STREAM
+        if (sock >= 0) {
+          const c = fn.connect.invoke(sock, saAddr, 16);
+          if (c !== 0) { fn.close.invoke(sock); sock = -1; }
+        }
+        if (sock < 0) await new Promise(function (r) { setTimeout(r, 150); });
+      }
+      if (sock < 0) { mark("ELFLDR2-WAIT", "connect-timeout"); return false; }
+      fn.close.invoke(sock);
+      return true;
+    } catch (e) {
+      mark("ELFLDR2-WAIT-THREW", (e && e.message) ? e.message : String(e));
+      return false;
+    }
+  };
+
+  // 用 syscall 直连 9021 手写 HTTP GET 下发下载器,绕开 XHR 跨域 CORS(PS4 EAWebKit
+  // 对 loopback 跨域 XHR 的响应读取不稳)。与 sendUriToElfldr 构造相同的 dlUrl/path,
+  // 只是把 HTTP 请求经 fn.socket/connect/write/read 裸发,不看 CORS。读回响应头:
+  //   "HTTP/1.1 200" → elfldr 的 payload_readhttp 解析成功、已回 200(成功)
+  //   "414 ..."/"[elfldr.elf] ..."/空 → elfldr 侧解析失败或 URI 超长(失败)
+  const send_uri_syscall = function (url, payloadName, onDone, args) {
+    const finish = (ok) => { if (typeof onDone === "function") onDone(ok); };
+    try {
+      var fileName = payloadName || "ludora_downloader.elf";
+      var dlUrl = url;
+      // 保持 https 直下:elfldr.bin(440168B)是 wobkot/slopkit 共用的标准版,链接
+      // libSceHttp + libSceSsl(带 http_ssl_cb),能直接 TLS 到 COS;slopkit(chain_poops.js)
+      // 用同一 elfldr.bin 直接 https 下载 downloader 且已真机闭环验过,这里不再降级 http。
+      if (args) dlUrl += (dlUrl.indexOf("?") === -1 ? "?" : "&") + "args=" + encodeURIComponent(args);
+      dlUrl += (dlUrl.indexOf("?") === -1 ? "?" : "&") + "pipe=0";
+      var path = "/" + encodeURIComponent(fileName) + "?uri=" + encodeURIComponent(dlUrl);
+      var req = "GET " + path + " HTTP/1.1\r\nHost: 127.0.0.1:9021\r\nConnection: close\r\n\r\n";
+
+      // 构造 sockaddr_in(127.0.0.1:9021),与 wait_elfldr 相同
+      const saAddr = mem.alloc(16);
+      mem.bset(saAddr, 16, 0);
+      const saU8 = new Uint8Array(ArrayBuffer.from(saAddr, 16));
+      saU8[0] = 16;                          // sin_len
+      saU8[1] = 2;                           // AF_INET
+      saU8[2] = (9021 >> 8) & 0xff;          // sin_port 高字节
+      saU8[3] = 9021 & 0xff;                 // sin_port 低字节
+      saU8[4] = 127; saU8[5] = 0; saU8[6] = 0; saU8[7] = 1; // 127.0.0.1
+
+      const sock = fn.socket.invoke(2, 1, 0);
+      if (sock < 0) { mem.free(saAddr); mark("LUDORA-SEND", "socket-failed"); finish(false); return; }
+      if (fn.connect.invoke(sock, saAddr, 16) !== 0) {
+        mem.free(saAddr); fn.close.invoke(sock); mark("LUDORA-SEND", "connect-failed"); finish(false); return;
+      }
+      mem.free(saAddr);
+
+      const reqU8 = Uint8Array.from(req, (c) => c.charCodeAt(0));
+      const reqAddr = mem.alloc(reqU8.length + 1);
+      mem.copy(reqAddr, reqU8.buffer.data(), reqU8.length);
+      fn.write.invoke(sock, reqAddr, reqU8.length);
+      mem.free(reqAddr);
+
+      // 循环读到 EOF(elfldr 处理完 close)或读满上限。elfldr 的 payload_readhttp 会先写
+      // 200 头,若随后 uri_get_content 下载 downloader_url 失败,再写
+      // "[elfldr.elf] Error reading HTTP payload" 于 body。只读一次只能看到 200 头,
+      // 会把「下载失败」误判成成功。读到 EOF 才能看到 body 里的错误。
+      const respAddr = mem.alloc(512);
+      let respStr = "";
+      let total = 0;
+      while (total < 4096) {
+        const n = Number(fn.read.invoke(sock, respAddr, 512));
+        if (n <= 0) break;
+        const respU8 = new Uint8Array(ArrayBuffer.from(respAddr, n));
+        for (let i = 0; i < respU8.length; i++) respStr += String.fromCharCode(respU8[i]);
+        total += n;
+      }
+      mem.free(respAddr);
+      fn.close.invoke(sock);
+
+      const is200 = respStr.indexOf("HTTP/1.1 200") === 0;
+      const isErr = respStr.indexOf("Error reading") !== -1 ||
+        respStr.indexOf("Error spawning") !== -1;
+      if (is200 && !isErr) {
+        mark("LUDORA-SEND", "syscall-200-ok");
+        finish(true);
+      } else if (isErr) {
+        mark("LUDORA-SEND", "syscall-err:" + (respStr ? respStr.slice(0, 120) : "<empty>"));
+        finish(false);
+      } else {
+        mark("LUDORA-SEND", "syscall-non200:" + (respStr ? respStr.slice(0, 120) : "<empty>"));
+        finish(false);
+      }
+    } catch (e) {
+      mark("LUDORA-SEND", "syscall-threw:" + (e && e.message ? e.message : String(e)));
+      finish(false);
+    }
+  };
+
+  try {
+    await runLudoraInjection(payload_path, {
+      bootElfldr: boot_elfldr,
+      waitForElfldr: wait_elfldr,
+      readDlStatus: read_dl_status,
+      sendUri: send_uri_syscall,
+      state: state,
+      mark: mark
+    });
+  } catch (e) {
+    mark("DOWNLOADER-THREW", (e && e.message) ? e.message : String(e));
+  }
+}
+
 async function load_payload() {
   const payload_path = sessionStorage.getItem("payload_path");
+  if (!isPayloadElf(payload_path)) {
+    await inject_ludora(payload_path);
+  }
   if (isPayloadElf(payload_path)) {
     const elfLoaderAvailable = await probeElfLoader();
 
