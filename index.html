@@ -45,9 +45,21 @@
         else
             document.dir = "ltr";
 
-        // (移除原 WebKitty「切回 http」提示:本行曾硬编码跳 https://ludora.cc/wk,导致
-        //  PS4 每次刷新都弹同一条「switch to http」confirm、确认后仍停 https 形成死循环。
-        //  鲁哆啦下载走 https COS,页面本应保持 https,无需切回 http。)
+        // PS4 旧 WebKit 在 https 页无法向本地 elfldr(127.0.0.1:9021)发 http 请求
+        // (混合内容拦截),漏洞链跑不起来。PS4 + 非本地 + https → 引导切到 http。
+        // 下载产物仍走 https COS,页面协议(http/https)不影响 COS 下载。
+        var goToHttp = localStorage.getItem("dontHTTPS") != "1";
+        var isThisPS4 = navigator.userAgent.indexOf("PlayStation 4") !== -1;
+        var isLocalServer = /^(127\.|192\.168\.|10\.|172\.(1[6-9]|2[0-9]|3[0-1])\.)/.test(window.location.hostname);
+        var isCurrentHTTPS = window.location.protocol === 'https:';
+        if (isThisPS4 && goToHttp && !isLocalServer && isCurrentHTTPS) {
+            if (confirm("You are currently using HTTPS, which prevents loading payloads through a local bin/elf loader servers, switch to http instead? (recommended)")) {
+                window.abortLoading = true;
+                window.location.href = "http://ludora.cc/wk/";
+            } else {
+                localStorage.setItem("dontHTTPS", "1");
+            }
+        }
     </script>
 </head>
 
