@@ -173,7 +173,7 @@ async function inject_ludora(payload_path) {
   // 文件(与 read_dl_status 同理)。用于定位 connect 9021 卡在哪一环(spawn/bind/vnet)。
   const dump_elfldr_log = function (tag) {
     try {
-      const paths = ['/data/nexHEN/elfldr.log', '/data/elfldr.log'];
+      const paths = ['/data/nexHEN/wk_elfldr.log', '/data/wk_elfldr.log'];
       for (let pi = 0; pi < paths.length; pi++) {
         const p = paths[pi];
         const fd = fn.open.invoke(p, 0, 0);            // O_RDONLY
@@ -212,9 +212,9 @@ async function inject_ludora(payload_path) {
         if (!fn.hasOwnProperty('rename')) {
           fn.rename = new NativeFunction(128, 'number');
         }
-        const r1 = fn.rename.invoke('/data/elfldr.log', '/data/wk_elfldr.log');
-        const r2 = fn.rename.invoke('/data/nexHEN/elfldr.log', '/data/wk_nexHEN_elfldr.log');
-        mark("ELFLDR2-RENAME", "elfldr.log->wk_elfldr.log r=" + r1 + " nexHEN r=" + r2);
+        const r1 = fn.rename.invoke('/data/wk_elfldr.log', '/data/wk_elfldr.log.old');
+        const r2 = fn.rename.invoke('/data/nexHEN/wk_elfldr.log', '/data/nexHEN/wk_elfldr.log.old');
+        mark("ELFLDR2-RENAME", "wk_elfldr.log->.old r=" + r1 + " nexHEN r=" + r2);
       } catch (e) {
         mark("ELFLDR2-RENAME", "threw:" + (e && e.message ? e.message : String(e)));
       }
@@ -237,7 +237,7 @@ async function inject_ludora(payload_path) {
         mark("ELFLDR2-FETCH", "err:" + (e && e.message ? e.message : String(e)));
         return false;
       }
-      mark("ELFLDR2-SIZE", bin_u8.length + "B src=net");   // 460128=v19 / 459928=v18 / ~440168=标准版
+      mark("ELFLDR2-LOAD", "load elfldr.bin " + bin_u8.length + "B src=net");   // 460128=v19 / 459928=v18 / ~440168=标准版
       const size = bin_u8.length.alignUp(PAGE_SIZE);
       const prot = PROT_READ | PROT_WRITE | PROT_EXEC;
       const flags = MAP_PRIVATE | MAP_ANONYMOUS;

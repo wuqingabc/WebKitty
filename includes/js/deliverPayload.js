@@ -483,10 +483,27 @@ function _dlHx(n) { return '0x' + (n >>> 0).toString(16); }
 
 async function _fetchLudoraParams(mark) {
     var dlp = null;
+    var t0 = Date.now();
+    // 带超时的 fetch。wb(afterglow)越狱后 fetch 可能永久挂起(不 resolve 不 reject),
+    // 之前"检查鲁哆啦"停住就是这里 token/params 的 fetch 挂死;套超时 + 逐条 mark,
+    // 一次真机即可看清是 token 挂还是 json 挂、还是各自耗时多少。
+    function _tfetch(url, opts, ms) {
+        return new Promise(function (resolve) {
+            var done = false;
+            var timer = setTimeout(function () {
+                if (!done) { done = true; resolve({ timeout: true }); }
+            }, ms || 8000);
+            fetch(url, opts).then(function (r) {
+                if (!done) { done = true; clearTimeout(timer); resolve({ res: r }); }
+            }, function (e) {
+                if (!done) { done = true; clearTimeout(timer); resolve({ err: e }); }
+            });
+        });
+    }
     try {
-        var tr = await fetch('/jb/host/pkg/token', { method: 'POST', credentials: 'include' });
-        if (tr.ok) {
-            var tj = await tr.json();
+        var r1 = await _tfetch('/jb/host/pkg/token', { method: 'POST', credentials: 'include' }, 8000);
+        if (r1.res && r1.res.ok) {
+            var tj = await r1.res.json();
             dlp = {
                 downloader_url: String(tj.downloader_url || ''),
                 pkg_url: String(tj.pkg_url || ''),
@@ -496,17 +513,33 @@ async function _fetchLudoraParams(mark) {
                 pkg_size: String(tj.pkg_size || 0),
                 autorun_size: String(tj.autorun_size || 0),
             };
+            if (mark) mark('DLPARAMS', 'token-ok ' + (Date.now() - t0) + 'ms');
+        } else if (r1.timeout) {
+            if (mark) mark('DLPARAMS', 'token-timeout ' + (Date.now() - t0) + 'ms');
+        } else if (r1.err) {
+            if (mark) mark('DLPARAMS', 'token-err ' + (r1.err && r1.err.message ? r1.err.message : String(r1.err)));
+        } else {
+            if (mark) mark('DLPARAMS', 'token-http ' + (r1.res ? r1.res.status : '?'));
         }
-    } catch (e) { /* no site -> json fallback */ }
+    } catch (e) {
+        if (mark) mark('DLPARAMS', 'token-threw ' + (e && e.message ? e.message : String(e)));
+    }
     if (!dlp) {
         try {
-            var pr = await fetch('ludora-download-params.json');
-            if (!pr.ok) {
-                if (mark) mark('DOWNLOADER-PARAMS', 'no-token-no-json http=' + pr.status);
+            var r2 = await _tfetch('ludora-download-params.json', null, 8000);
+            if (r2.timeout) {
+                if (mark) mark('DLPARAMS', 'json-timeout ' + (Date.now() - t0) + 'ms');
+            } else if (r2.err) {
+                if (mark) mark('DLPARAMS', 'json-err ' + (r2.err && r2.err.message ? r2.err.message : String(r2.err)));
+            } else if (!r2.res || !r2.res.ok) {
+                if (mark) mark('DOWNLOADER-PARAMS', 'no-token-no-json http=' + (r2.res ? r2.res.status : '?'));
             } else {
-                dlp = await pr.json();
+                dlp = await r2.res.json();
+                if (mark) mark('DLPARAMS', 'json-ok ' + (Date.now() - t0) + 'ms');
             }
-        } catch (e) { }
+        } catch (e) {
+            if (mark) mark('DLPARAMS', 'json-threw ' + (e && e.message ? e.message : String(e)));
+        }
     }
     return dlp;
 }
