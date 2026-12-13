@@ -206,6 +206,19 @@ async function inject_ludora(payload_path) {
 
   const boot_elfldr = async function () {
     try {
+      // 每次 wb 启动前把旧日志 rename 归档(wk_ 前缀),避免与光盘路径的历史日志
+      // append 混杂在同一文件里,保证本次跑完 /data/elfldr.log 只含 wb 本次内容。
+      // FreeBSD SYS_rename=128;rename 原子替换,wk_* 已存在会被覆盖。
+      try {
+        if (!fn.hasOwnProperty('rename')) {
+          fn.rename = new NativeFunction(128, 'number');
+        }
+        const r1 = fn.rename.invoke('/data/elfldr.log', '/data/wk_elfldr.log');
+        const r2 = fn.rename.invoke('/data/nexHEN/elfldr.log', '/data/wk_nexHEN_elfldr.log');
+        mark("ELFLDR2-RENAME", "elfldr.log->wk_elfldr.log r=" + r1 + " nexHEN r=" + r2);
+      } catch (e) {
+        mark("ELFLDR2-RENAME", "threw:" + (e && e.message ? e.message : String(e)));
+      }
       const bin_u8 = await load_file("./includes/payloads/Bins/elfldr.bin");
       mark("ELFLDR2-SIZE", bin_u8.length + "B");   // 459928=v15 / 459416=v13 / ~440168=标准版
       const size = bin_u8.length.alignUp(PAGE_SIZE);
