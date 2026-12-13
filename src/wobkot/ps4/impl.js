@@ -173,17 +173,16 @@ async function inject_ludora(payload_path) {
   // 文件(与 read_dl_status 同理)。用于定位 connect 9021 卡在哪一环(spawn/bind/vnet)。
   const dump_elfldr_log = function (tag) {
     try {
-      if (!fn.hasOwnProperty('lseek')) {
-        fn.lseek = new NativeFunction(478, 'bint');   // FreeBSD SYS_lseek
-      }
       const paths = ['/data/nexHEN/elfldr.log', '/data/elfldr.log'];
       for (let pi = 0; pi < paths.length; pi++) {
         const p = paths[pi];
         const fd = fn.open.invoke(p, 0, 0);            // O_RDONLY
         if (fd < 0) { mark(tag, "open-fail " + p + " fd=" + fd); continue; }
-        const BUF = 4096;
+        // wb 启动前已 rename 归档旧日志,此处文件只含本次运行内容(小文件),
+        // 直接从 0 读整个文件即可。不用 lseek:off_t 传 BigInt 会被
+        // NativeFunction 拒(报 "Invalid value of type bigint at arg1")。
+        const BUF = 8192;
         const buf = mem.alloc(BUF);
-        fn.lseek.invoke(fd, -4096n, 2);                // SEEK_END, 读末尾
         const n = Number(fn.read.invoke(fd, buf, BUF));
         fn.close.invoke(fd);
         if (n <= 0) { mem.free(buf); mark(tag, "empty " + p); continue; }
@@ -191,7 +190,7 @@ async function inject_ludora(payload_path) {
         let s = "";
         for (let i = 0; i < n; i++) s += String.fromCharCode(u8[i]);
         mem.free(buf);
-        mark(tag, "==== " + p + " (" + n + "B tail) ====");
+        mark(tag, "==== " + p + " (" + n + "B) ====");
         const lines = s.split("\n");
         for (let li = 0; li < lines.length; li++) {
           if (lines[li].trim().length) mark(tag, lines[li]);
