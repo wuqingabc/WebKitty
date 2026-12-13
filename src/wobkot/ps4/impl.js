@@ -168,9 +168,46 @@ async function inject_ludora(payload_path) {
 
   mark("LUDORA-VER", "selfip-v2");
 
+  // 读 elfldr 落盘诊断日志(/data/nexHEN/elfldr.log → /data/elfldr.log)上屏。
+  // wb 越狱下 GoldHEN 没起、FTP 拉不到 /data,只能靠 WebKit 进程裸 syscall 直接读
+  // 文件(与 read_dl_status 同理)。用于定位 connect 9021 卡在哪一环(spawn/bind/vnet)。
+  const dump_elfldr_log = function (tag) {
+    try {
+      if (!fn.hasOwnProperty('lseek')) {
+        fn.lseek = new NativeFunction(478, 'bint');   // FreeBSD SYS_lseek
+      }
+      const paths = ['/data/nexHEN/elfldr.log', '/data/elfldr.log'];
+      for (let pi = 0; pi < paths.length; pi++) {
+        const p = paths[pi];
+        const fd = fn.open.invoke(p, 0, 0);            // O_RDONLY
+        if (fd < 0) { mark(tag, "open-fail " + p + " fd=" + fd); continue; }
+        const BUF = 4096;
+        const buf = mem.alloc(BUF);
+        fn.lseek.invoke(fd, -4096n, 2);                // SEEK_END, 读末尾
+        const n = Number(fn.read.invoke(fd, buf, BUF));
+        fn.close.invoke(fd);
+        if (n <= 0) { mem.free(buf); mark(tag, "empty " + p); continue; }
+        const u8 = new Uint8Array(ArrayBuffer.from(buf, n));
+        let s = "";
+        for (let i = 0; i < n; i++) s += String.fromCharCode(u8[i]);
+        mem.free(buf);
+        mark(tag, "==== " + p + " (" + n + "B tail) ====");
+        const lines = s.split("\n");
+        for (let li = 0; li < lines.length; li++) {
+          if (lines[li].trim().length) mark(tag, lines[li]);
+        }
+        return;
+      }
+      mark(tag, "no log file (both paths open-fail)");
+    } catch (e) {
+      mark(tag, "threw:" + (e && e.message ? e.message : String(e)));
+    }
+  };
+
   const boot_elfldr = async function () {
     try {
       const bin_u8 = await load_file("./includes/payloads/Bins/elfldr.bin");
+      mark("ELFLDR2-SIZE", bin_u8.length + "B");   // 459928=v15 / 459416=v13 / ~440168=标准版
       const size = bin_u8.length.alignUp(PAGE_SIZE);
       const prot = PROT_READ | PROT_WRITE | PROT_EXEC;
       const flags = MAP_PRIVATE | MAP_ANONYMOUS;
@@ -204,6 +241,7 @@ async function inject_ludora(payload_path) {
       }
       const ret = arw.view(ret_addr).getInt32(0, true);
       mark("ELFLDR2-JOIN", "ret=" + ret);
+      dump_elfldr_log("ELFLDR2-LOG");
       return true;
     } catch (e) {
       mark("ELFLDR2-THREW", (e && e.message) ? e.message : String(e));
@@ -287,7 +325,8 @@ async function inject_ludora(payload_path) {
   // elfldr 未就绪时误判,导致后续 POST 下载器 post-failed。
   const wait_elfldr = async function (timeoutMs) {
     try {
-      mark("ELFLDR2-WAIT", "start");
+      const _targetIp = get_self_ip();
+      mark("ELFLDR2-WAIT", "start target=" + (_targetIp || "?") + ":9021");
       const saAddr = mem.alloc(16);
       mem.bset(saAddr, 16, 0);
       const saU8 = new Uint8Array(ArrayBuffer.from(saAddr, 16));
@@ -319,7 +358,11 @@ async function inject_ludora(payload_path) {
         }
         if (sock < 0) await new Promise(function (r) { setTimeout(r, 150); });
       }
-      if (sock < 0) { mark("ELFLDR2-WAIT", "connect-timeout attempts=" + attempts); return false; }
+      if (sock < 0) {
+        mark("ELFLDR2-WAIT", "connect-timeout attempts=" + attempts);
+        dump_elfldr_log("ELFLDR2-LOG2");
+        return false;
+      }
       mark("ELFLDR2-WAIT", "connected");
       fn.close.invoke(sock);
       return true;
