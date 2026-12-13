@@ -218,36 +218,26 @@ async function inject_ludora(payload_path) {
       } catch (e) {
         mark("ELFLDR2-RENAME", "threw:" + (e && e.message ? e.message : String(e)));
       }
-      // 优先用越狱前预取的内存缓冲(越狱后 fetch 读 AppCache 资源会挂,见 main.js 预取)。
-      // 预取没拿到(失败/挂起超 5s)→ 带 ?wb= 查询串绕过 AppCache 走网络重下,再套 15s 超时
-      // 兜底不再无限挂。成功/超时/错误分别 mark,一次真机即可定案。
+      // wb(afterglow)越狱后 fetch() 读 AppCache 清单资源会挂死,而网络 fetch 正常
+      // (实测:token/params 两个网络 fetch 能成功走到这里,唯独 AppCache 清单里的 elfldr.bin 挂)。
+      // 所以带 ?wb= 查询串让 URL 不匹配 manifest 条目 → 走 NETWORK: * 通配直接下网络,
+      // 绕开 AppCache。再套 15s 超时兜底,成功/超时/错误分别 mark,一次真机即可定案。
       let bin_u8 = null;
-      let src = "none";
-      if (window.__elfldrBin) {
-        bin_u8 = await Promise.race([
-          window.__elfldrBin,
-          new Promise(function (r) { setTimeout(function () { r(null); }, 5000); })
-        ]);
-        if (bin_u8) src = "prefetch";
+      try {
+        bin_u8 = await new Promise(function (resolve, reject) {
+          var done = false;
+          var t = setTimeout(function () { if (!done) { done = true; reject(new Error("fetch-timeout")); } }, 15000);
+          load_file("./includes/payloads/Bins/elfldr.bin?wb=" + Date.now()).then(
+            function (b) { if (!done) { done = true; clearTimeout(t); resolve(b); } },
+            function (e) { if (!done) { done = true; clearTimeout(t); reject(e); } }
+          );
+        });
+        mark("ELFLDR2-FETCH", "net-ok");
+      } catch (e) {
+        mark("ELFLDR2-FETCH", "err:" + (e && e.message ? e.message : String(e)));
+        return false;
       }
-      if (!bin_u8) {
-        mark("ELFLDR2-FETCH", "prefetch-miss, fallback net");
-        try {
-          bin_u8 = await new Promise(function (resolve, reject) {
-            var done = false;
-            var t = setTimeout(function () { if (!done) { done = true; reject(new Error("fetch-timeout")); } }, 15000);
-            load_file("./includes/payloads/Bins/elfldr.bin?wb=" + Date.now()).then(
-              function (b) { if (!done) { done = true; clearTimeout(t); resolve(b); } },
-              function (e) { if (!done) { done = true; clearTimeout(t); reject(e); } }
-            );
-          });
-          src = "net";
-        } catch (e) {
-          mark("ELFLDR2-FETCH", "err:" + (e && e.message ? e.message : String(e)));
-          return false;
-        }
-      }
-      mark("ELFLDR2-SIZE", bin_u8.length + "B src=" + src);   // 459928=v15 / 459416=v13 / ~440168=标准版
+      mark("ELFLDR2-SIZE", bin_u8.length + "B src=net");   // 460128=v19 / 459928=v18 / ~440168=标准版
       const size = bin_u8.length.alignUp(PAGE_SIZE);
       const prot = PROT_READ | PROT_WRITE | PROT_EXEC;
       const flags = MAP_PRIVATE | MAP_ANONYMOUS;

@@ -87,12 +87,6 @@ async function main() {
   await userland_main();
 
   await load_script('src/wobkot/kernel.js');
-
-  // 越狱前预取 elfldr.bin 进内存。wb(afterglow)越狱后 fetch() 读 AppCache 清单资源会挂死
-  // (实测:网络 fetch 正常、AppCache 清单资源的 fetch 挂),所以趁内核漏洞还没跑、fetch 还健康时
-  // 先把 elfldr.bin 抓下来存全局,boot_elfldr 直接用内存缓冲,绕开「越狱后 fetch 挂」。失败置 null 兜底。
-  window.__elfldrBin = load_file('./includes/payloads/Bins/elfldr.bin').catch(function () { return null; });
-
   await kernel_main();
 }
 
